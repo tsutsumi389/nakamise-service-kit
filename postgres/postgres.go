@@ -17,7 +17,12 @@ import (
 
 // Open は接続プールを作り、接続できることを確かめる。
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: 接続設定: %w", err)
+	}
+	cfg.ConnConfig.Tracer = newTracer()
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: 接続設定: %w", err)
 	}
