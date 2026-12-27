@@ -113,6 +113,7 @@ func (e env) do(method, path, body string, header ...string) (*http.Response, st
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	r.Host = "portal.test"
 	for i := 0; i < len(header); i += 2 {
 		r.Header.Set(header[i], header[i+1])
 	}
@@ -202,6 +203,25 @@ func TestLoginFailures(t *testing.T) {
 	}
 	if res, _ := e.do("GET", "/me", ""); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("断られた後に %d", res.StatusCode)
+	}
+}
+
+func TestLoginMovesToPublicURL(t *testing.T) {
+	e := start(t)
+	get := func(path string) string {
+		res, err := e.client.Get(e.url + path) // Host は 127.0.0.1 のまま
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		return res.Header.Get("Location")
+	}
+	if got := get("/login?next=/a"); got != "http://portal.test/login?moved=1&next=%2Fa" {
+		t.Fatalf("got %s", got)
+	}
+	// 途中の仕組みが Host を書き換えるときも、行き来し続けない。
+	if got := get("/login?next=/a&moved=1"); got != "https://login.test/authorize" {
+		t.Fatalf("got %s", got)
 	}
 }
 

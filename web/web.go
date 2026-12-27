@@ -110,6 +110,7 @@ type handler struct {
 	Config
 	login  identityv1connect.LoginServiceClient
 	tokens *tokenCache
+	host   string
 	secure bool
 }
 
@@ -135,7 +136,7 @@ func New(c Config) (http.Handler, error) {
 		return nil, err
 	}
 	login := identityv1connect.NewLoginServiceClient(client.NewHTTPClient(), c.IdentityURL, connect.WithInterceptors(basicAuth(c.Name, c.Secret)))
-	h := &handler{Config: c, login: login, secure: public.Scheme == "https"}
+	h := &handler{Config: c, login: login, host: public.Host, secure: public.Scheme == "https"}
 	h.tokens = newTokenCache(func(ctx context.Context, session string) (*identityv1.IssueTokenResponse, error) {
 		res, err := login.IssueToken(ctx, connect.NewRequest(&identityv1.IssueTokenRequest{SessionToken: session}))
 		if err != nil {
@@ -201,6 +202,12 @@ func localPath(next string) string {
 }
 
 func (h *handler) start(w http.ResponseWriter, r *http.Request) {
+	// ログイン画面からは PublicURL に戻る。別の名前で開いていると Cookie が届かないので、先に移る。
+	if q := r.URL.Query(); r.Host != h.host && !q.Has("moved") {
+		q.Set("moved", "1")
+		http.Redirect(w, r, h.PublicURL+"/login?"+q.Encode(), http.StatusFound)
+		return
+	}
 	res, err := h.login.StartLogin(r.Context(), connect.NewRequest(&identityv1.StartLoginRequest{Register: r.URL.Query().Get("register") == "1"}))
 	if err != nil {
 		h.Log.ErrorContext(r.Context(), "ログインを始められませんでした", "error", err)
