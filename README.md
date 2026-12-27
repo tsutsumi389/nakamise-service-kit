@@ -12,7 +12,7 @@ nakamise の全サービスが使う Go の共通部品です。業務ルール�
 | `postgres` | 接続、トランザクション、テーブルの作成 |
 | `server` | APIの公開、エラーの隠蔽、安全な終了 |
 | `web` | 画面の配信と、ログインの保持。APIへの要求にトークンを付けて渡す |
-| `telemetry` | JSON のログと処理の追跡 |
+| `telemetry` | JSON のログと処理の追跡。DBの問い合わせも追跡に入る（渡した値は残さない） |
 | `config` | 環境変数の読み取り |
 | `testkit` | 本物の PostgreSQL と NATS を使うテストの補助 |
 
