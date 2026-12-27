@@ -149,6 +149,8 @@ func TestRequireKindAndStaffRole(t *testing.T) {
 		{"種類の確認で未ログイン", authn.RequireKind(t.Context(), authn.KindService), connect.CodeUnauthenticated},
 		{"運営の役割", authn.RequireStaffRole(staff, "admin"), 0},
 		{"運営だが役割がない", authn.RequireStaffRole(staff, "finance"), connect.CodePermissionDenied},
+		{"運営による店舗の変更", authn.RequireSeller(staff, "a"), connect.CodePermissionDenied},
+		{"所属しない店舗の変更", authn.RequireSeller(seller, "a"), connect.CodePermissionDenied},
 		{"出店者の同名の役割", authn.RequireStaffRole(seller, "admin"), connect.CodePermissionDenied},
 	}
 	for _, c := range cases {

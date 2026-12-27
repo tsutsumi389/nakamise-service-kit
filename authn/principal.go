@@ -112,3 +112,12 @@ func RequireStaffRole(ctx context.Context, roles ...string) error {
 	}
 	return RequireRole(ctx, roles...)
 }
+
+// RequireSeller は、呼び出し元が shopID の店舗に所属する出店者であるかを確かめる。
+// 店舗の内容を変える操作に使う。運営スタッフも通すときは RequireShop を使う。
+func RequireSeller(ctx context.Context, shopID string) error {
+	if err := RequireKind(ctx, KindSeller); err != nil {
+		return err
+	}
+	return RequireShop(ctx, shopID)
+}
