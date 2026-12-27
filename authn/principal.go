@@ -92,3 +92,23 @@ func RequireRole(ctx context.Context, roles ...string) error {
 	}
 	return forbidden()
 }
+
+// RequireKind は、呼び出し元の種類が kinds のどれかであるかを確かめる。
+func RequireKind(ctx context.Context, kinds ...Kind) error {
+	p, ok := FromContext(ctx)
+	if !ok {
+		return unauthenticated()
+	}
+	if slices.Contains(kinds, p.Kind) {
+		return nil
+	}
+	return forbidden()
+}
+
+// RequireStaffRole は、呼び出し元が roles のどれかを持つ運営スタッフであるかを確かめる。
+func RequireStaffRole(ctx context.Context, roles ...string) error {
+	if err := RequireKind(ctx, KindStaff); err != nil {
+		return err
+	}
+	return RequireRole(ctx, roles...)
+}

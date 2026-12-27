@@ -36,6 +36,9 @@ type App struct {
 // Go は、サービスの終了まで動かす処理を加える（例: Subscriber.Run）。
 func (a *App) Go(run func(context.Context) error) { a.runs = append(a.runs, run) }
 
+// Run は、加えた処理をすべて動かす。1つがエラーで終わると、残りも止める。
+func (a *App) Run(ctx context.Context) error { return server.RunAll(ctx, a.runs...) }
+
 // Main は設定を読み、setup でAPIと受信処理を登録し、終了の合図まで動かす。
 //
 // 使う環境変数: DATABASE_URL、NATS_URL、AUTH_ISSUER、AUTH_JWKS_URL、AUTH_AUDIENCE（以上は必須）、
@@ -109,5 +112,5 @@ func run(ctx context.Context, name string, migrations fs.FS, setup func(a *App) 
 		return err
 	}
 	log.InfoContext(ctx, "サービスを開始しました")
-	return server.RunAll(ctx, a.runs...)
+	return a.Run(ctx)
 }

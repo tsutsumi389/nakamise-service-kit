@@ -134,3 +134,26 @@ func TestMiddleware(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestRequireKindAndStaffRole(t *testing.T) {
+	staff := authn.WithPrincipal(t.Context(), authn.Principal{Kind: authn.KindStaff, Roles: []string{"admin"}})
+	// 出店者が運営と同じ名前の役割を持っていても、運営の操作はできない。
+	seller := authn.WithPrincipal(t.Context(), authn.Principal{Kind: authn.KindSeller, Roles: []string{"admin"}})
+	cases := []struct {
+		name string
+		err  error
+		want connect.Code // 0 は許可
+	}{
+		{"種類が一致", authn.RequireKind(staff, authn.KindService, authn.KindStaff), 0},
+		{"種類が違う", authn.RequireKind(seller, authn.KindService), connect.CodePermissionDenied},
+		{"種類の確認で未ログイン", authn.RequireKind(t.Context(), authn.KindService), connect.CodeUnauthenticated},
+		{"運営の役割", authn.RequireStaffRole(staff, "admin"), 0},
+		{"運営だが役割がない", authn.RequireStaffRole(staff, "finance"), connect.CodePermissionDenied},
+		{"出店者の同名の役割", authn.RequireStaffRole(seller, "admin"), connect.CodePermissionDenied},
+	}
+	for _, c := range cases {
+		if c.want == 0 && c.err != nil || c.want != 0 && connect.CodeOf(c.err) != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, c.err, c.want)
+		}
+	}
+}
