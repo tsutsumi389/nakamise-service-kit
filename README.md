@@ -11,6 +11,7 @@ nakamise の全サービスが使う Go の共通部品です。業務ルール�
 | `client` | 他のサービスのAPIを、サービスとして呼ぶ設定。トークンの使い回しと取り直し |
 | `postgres` | 接続、トランザクション、テーブルの作成 |
 | `server` | APIの公開、エラーの隠蔽、安全な終了 |
+| `web` | 画面の配信と、ログインの保持。APIへの要求にトークンを付けて渡す |
 | `telemetry` | JSON のログと処理の追跡 |
 | `config` | 環境変数の読み取り |
 | `testkit` | 本物の PostgreSQL と NATS を使うテストの補助 |
@@ -29,7 +30,7 @@ IDだけで取得したデータも、返す前に、そのデータの店舗で
 
 トークンには次の項目が必要です。
 
-- `nakamise_kind`: `member`、`seller`、`staff`、`service` のどれか
+- `nakamise_kind`: `guest`、`member`、`seller`、`staff`、`service` のどれか
 - `nakamise_shop_ids`: 出店者が所属する店舗のID
 - `nakamise_roles`: 役割
 

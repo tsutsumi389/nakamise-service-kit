@@ -61,9 +61,17 @@ func New(addr string, v authn.Verifier, log *slog.Logger, ready func(context.Con
 
 // Handle は生成された NewXxxServiceHandler を登録する。登録したAPIはすべてログインが必要になる。
 func (s *Server) Handle(build func(opts ...connect.HandlerOption) (string, http.Handler)) {
-	path, h := build(s.opts...)
-	s.mux.Handle(path, s.auth(h))
+	s.HandleWith(s.auth, build)
 }
+
+// HandleWith は、呼び出し元の確かめ方を auth に置き換えて登録する。
+func (s *Server) HandleWith(auth func(http.Handler) http.Handler, build func(opts ...connect.HandlerOption) (string, http.Handler)) {
+	path, h := build(s.opts...)
+	s.mux.Handle(path, auth(h))
+}
+
+// HandleOpen は、呼び出し元を確かめない要求を受ける。公開してよいものだけに使う。
+func (s *Server) HandleOpen(pattern string, h http.HandlerFunc) { s.mux.HandleFunc(pattern, h) }
 
 // Handler はテストから直接呼ぶための http.Handler を返す。
 func (s *Server) Handler() http.Handler { return s.mux }

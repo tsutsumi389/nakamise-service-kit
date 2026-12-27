@@ -13,6 +13,7 @@ import (
 type Kind string
 
 const (
+	KindGuest   Kind = "guest"   // ログインしていないお客さま
 	KindMember  Kind = "member"  // 購入する会員
 	KindSeller  Kind = "seller"  // 出店者
 	KindStaff   Kind = "staff"   // モールの運営スタッフ
@@ -21,7 +22,7 @@ const (
 
 func (k Kind) valid() bool {
 	switch k {
-	case KindMember, KindSeller, KindStaff, KindService:
+	case KindGuest, KindMember, KindSeller, KindStaff, KindService:
 		return true
 	}
 	return false
