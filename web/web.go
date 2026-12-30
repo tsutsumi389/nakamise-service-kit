@@ -120,7 +120,7 @@ type handler struct {
 //
 //	GET  /login           ログインを始める。next に戻り先、register=1 で登録の画面
 //	GET  /login/callback  ログイン画面からの戻り先
-//	POST /logout          ログアウトし、次に開くURLを返す
+//	POST /logout          ログアウトし、次に開くURLを返す。everywhere=1 で、すべての端末のログインを終わらせる
 //	GET  /me              ログインしている人。fresh=1 で店舗と役割を取り直す
 //	POST /api/            APIの入口へ渡す
 //	GET  /                画面のファイル
@@ -268,7 +268,16 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, reason string) {
 func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
 	next := "/"
 	if session := h.readCookie(r, "session"); session != "" {
-		res, err := h.login.Logout(r.Context(), connect.NewRequest(&identityv1.LogoutRequest{SessionToken: session}))
+		res, err := h.login.Logout(r.Context(), connect.NewRequest(&identityv1.LogoutRequest{
+			SessionToken: session, Everywhere: r.URL.Query().Get("everywhere") == "1",
+		}))
+		if connect.CodeOf(err) == connect.CodeUnauthenticated {
+			// 先に切れていた。ほかの端末は終わらせていないので、済んだことにはしない。
+			h.tokens.forget(session)
+			h.setCookie(w, "session", "", -1)
+			writeError(w, http.StatusUnauthorized, connect.CodeUnauthenticated, "ログインが必要です")
+			return
+		}
 		if err != nil {
 			h.Log.ErrorContext(r.Context(), "ログアウトできませんでした", "error", err)
 			http.Error(w, "ログアウトできませんでした", http.StatusBadGateway)
