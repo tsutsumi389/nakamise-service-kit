@@ -34,6 +34,8 @@ const (
 	loginMaxAge   = 10 * 60
 	sessionMaxAge = 30 * 24 * 60 * 60 // 実際の期限は identity が決める
 	maxBodyBytes  = 4 << 20
+	maxHeadBytes  = 64 << 10
+	readLimit     = 30 * time.Second
 	upstreamLimit = 15 * time.Second
 	shutdownLimit = 15 * time.Second
 )
@@ -88,7 +90,7 @@ func run(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: readLimit, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: maxHeadBytes}
 	ln, err := net.Listen("tcp", ":"+config.Get("PORT", "8080"))
 	if err != nil {
 		return err
@@ -154,7 +156,7 @@ func New(c Config) (http.Handler, error) {
 	mux.Handle("POST /api/", h.proxy(api))
 	mux.Handle("GET /", static(c.Files, index))
 	// 他のサイトの画面から、ログイン中の利用者として操作されるのを防ぐ。
-	return headers(c.ImageSources, http.NewCrossOriginProtection().Handler(mux)), nil
+	return headers(c.ImageSources, h.secure, http.NewCrossOriginProtection().Handler(mux)), nil
 }
 
 func basicAuth(name, secret string) connect.UnaryInterceptorFunc {
@@ -214,8 +216,13 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, "unavailable")
 		return
 	}
-	h.setCookie(w, "login", res.Msg.GetLoginToken()+"."+url.QueryEscape(localPath(r.URL.Query().Get("next"))), loginMaxAge)
-	http.Redirect(w, r, res.Msg.GetAuthorizationUrl(), http.StatusFound)
+	h.toLogin(w, r, res.Msg, url.QueryEscape(localPath(r.URL.Query().Get("next"))))
+}
+
+// toLogin は、利用者をログイン画面へ移す。next は、ログインの後に開く場所をエスケープしたもの。
+func (h *handler) toLogin(w http.ResponseWriter, r *http.Request, to *identityv1.StartLoginResponse, next string) {
+	h.setCookie(w, "login", to.GetLoginToken()+"."+next, loginMaxAge)
+	http.Redirect(w, r, to.GetAuthorizationUrl(), http.StatusFound)
 }
 
 func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
@@ -240,6 +247,10 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 			h.Log.ErrorContext(r.Context(), "ログインを終えられませんでした", "error", err)
 		}
 		h.fail(w, r, reason)
+		return
+	}
+	if again := res.Msg.GetSecondFactor(); again != nil {
+		h.toLogin(w, r, again, next) // 二段階認証を設定してもらい、もう一度ここへ戻る
 		return
 	}
 	h.setCookie(w, "session", res.Msg.GetSessionToken(), sessionMaxAge)
@@ -381,12 +392,17 @@ func static(files fs.FS, index []byte) http.Handler {
 	})
 }
 
-func headers(images string, next http.Handler) http.Handler {
+func headers(images string, secure bool, next http.Handler) http.Handler {
 	csp := "default-src 'self'; img-src 'self' data: " + images + "; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", csp)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()")
+		if secure { // 2回目からは、ブラウザーが必ず https でつなぐ
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

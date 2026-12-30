@@ -122,3 +122,15 @@ func RequireSeller(ctx context.Context, shopID string) error {
 	}
 	return RequireShop(ctx, shopID)
 }
+
+// RequireService は、呼び出し元が names のどれかのサービスであるかを確かめる。
+// お金や在庫を動かすAPIと、個人情報を返すAPIに使う。1つのサービスが乗っ取られても、ほかのAPIまでは使えないようにする。
+func RequireService(ctx context.Context, names ...string) error {
+	if err := RequireKind(ctx, KindService); err != nil {
+		return err
+	}
+	if p, _ := FromContext(ctx); !slices.Contains(names, p.Subject) {
+		return forbidden()
+	}
+	return nil
+}

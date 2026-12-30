@@ -20,6 +20,8 @@ import (
 const (
 	shutdownTimeout = 15 * time.Second
 	maxRequestBytes = 4 << 20
+	maxHeaderBytes  = 64 << 10
+	readTimeout     = 30 * time.Second // 少しずつ送り続けて接続をふさぐ要求を切る
 )
 
 // Server は Connect のAPIを公開する。
@@ -38,7 +40,7 @@ func New(addr string, v authn.Verifier, log *slog.Logger, ready func(context.Con
 		return nil, fmt.Errorf("server: 追跡の設定: %w", err)
 	}
 	s := &Server{
-		addr: addr, mux: http.NewServeMux(), auth: authn.Middleware(v), ready: ready,
+		addr: addr, mux: http.NewServeMux(), auth: authenticated(v), ready: ready,
 		opts: []connect.HandlerOption{
 			connect.WithInterceptors(trace, errorInterceptor(log)),
 			connect.WithReadMaxBytes(maxRequestBytes),
@@ -57,6 +59,12 @@ func New(addr string, v authn.Verifier, log *slog.Logger, ready func(context.Con
 		}
 	})
 	return s, nil
+}
+
+// authenticated は、呼び出し元を確かめてから、1人が使う回数を限る。
+func authenticated(v authn.Verifier) func(http.Handler) http.Handler {
+	auth, limit := authn.Middleware(v), newLimiter(limits).middleware
+	return func(next http.Handler) http.Handler { return auth(limit(next)) }
 }
 
 // Handle は生成された NewXxxServiceHandler を登録する。登録したAPIはすべてログインが必要になる。
@@ -84,7 +92,9 @@ func (s *Server) Run(ctx context.Context) error {
 	hs := &http.Server{
 		Addr: s.addr, Handler: s.mux, Protocols: &p,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       readTimeout,
 		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    maxHeaderBytes,
 	}
 	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {

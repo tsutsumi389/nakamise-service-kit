@@ -29,6 +29,7 @@ type fakeIdentity struct {
 	issued    atomic.Int32
 	loggedOut atomic.Bool
 	denied    atomic.Bool
+	oneFactor atomic.Bool // 最初のログインでは、二段階認証が済んでいないことにする
 }
 
 func (f *fakeIdentity) StartLogin(_ context.Context, r *connect.Request[identityv1.StartLoginRequest]) (*connect.Response[identityv1.StartLoginResponse], error) {
@@ -45,6 +46,11 @@ func (f *fakeIdentity) StartLogin(_ context.Context, r *connect.Request[identity
 func (f *fakeIdentity) CompleteLogin(_ context.Context, r *connect.Request[identityv1.CompleteLoginRequest]) (*connect.Response[identityv1.CompleteLoginResponse], error) {
 	if f.denied.Load() {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("登録がありません"))
+	}
+	if f.oneFactor.Swap(false) {
+		return connect.NewResponse(&identityv1.CompleteLoginResponse{
+			SecondFactor: &identityv1.StartLoginResponse{AuthorizationUrl: "https://login.test/mfa", LoginToken: "login-1"},
+		}), nil
 	}
 	if r.Msg.GetLoginToken() != "login-1" || r.Msg.GetCode() != "code" || r.Msg.GetState() != "state" {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("やり直してください"))
@@ -203,6 +209,38 @@ func TestLoginFailures(t *testing.T) {
 	}
 	if res, _ := e.do("GET", "/me", ""); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("断られた後に %d", res.StatusCode)
+	}
+}
+
+// 二段階認証が済むまではログインにせず、済んだら最初に開こうとした場所へ進む。
+func TestSecondFactor(t *testing.T) {
+	e := start(t)
+	e.identity.oneFactor.Store(true)
+	if res := e.login("/orders?a=b"); res.Header.Get("Location") != "https://login.test/mfa" {
+		t.Fatalf("got %v", res.Header)
+	}
+	if res, _ := e.do("GET", "/me", ""); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("二段階認証の前に %d", res.StatusCode)
+	}
+	if res, _ := e.do("GET", "/login/callback?code=code&state=state", ""); res.Header.Get("Location") != "/orders?a=b" {
+		t.Fatalf("got %v", res.Header)
+	}
+	if res, _ := e.do("GET", "/me", ""); res.StatusCode != http.StatusOK {
+		t.Fatalf("二段階認証の後に %d", res.StatusCode)
+	}
+}
+
+func TestHTTPSOnly(t *testing.T) {
+	for public, want := range map[string]bool{"https://portal.test": true, "http://portal.test": false} {
+		h, err := New(Config{Name: "portal", PublicURL: public, Files: fstest.MapFS{"index.html": {}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		if got := w.Header().Get("Strict-Transport-Security") != ""; got != want {
+			t.Errorf("%s: got %v", public, w.Header())
+		}
 	}
 }
 
