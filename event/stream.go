@@ -6,6 +6,7 @@ package event
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -18,15 +19,21 @@ const (
 	subjectAll    = subjectPrefix + ">"
 )
 
-// EnsureStream はイベントの保存先を用意する。後から加わるサービスが読み直せるよう、期限なしで残す。
+// EnsureStream は、イベントの保存先がなければ作る。後から加わるサービスが読み直せるよう、期限なしで残す。
+// すでにあれば設定を変えない。どのサービスにも、設定を変えて過去のイベントを消す権限を持たせないため。
 func EnsureStream(ctx context.Context, js jetstream.JetStream) error {
-	_, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
-		Name:      streamName,
-		Subjects:  []string{subjectAll},
-		Storage:   jetstream.FileStorage,
-		Retention: jetstream.LimitsPolicy,
-		Discard:   jetstream.DiscardNew,
-	})
+	_, err := js.Stream(ctx, streamName)
+	if errors.Is(err, jetstream.ErrStreamNotFound) {
+		_, err = js.CreateStream(ctx, jetstream.StreamConfig{
+			Name:       streamName,
+			Subjects:   []string{subjectAll},
+			Storage:    jetstream.FileStorage,
+			Retention:  jetstream.LimitsPolicy,
+			Discard:    jetstream.DiscardNew,
+			DenyDelete: true,
+			DenyPurge:  true,
+		})
+	}
 	if err != nil {
 		return fmt.Errorf("event: ストリームの用意: %w", err)
 	}

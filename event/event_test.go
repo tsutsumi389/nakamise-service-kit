@@ -33,6 +33,33 @@ func setup(t *testing.T) (*pgxpool.Pool, jetstream.JetStream) {
 	return pool, js
 }
 
+// どのサービスにも保存先の設定を変える権限はないので、すでにあれば触らない。
+func TestEnsureStreamKeepsExisting(t *testing.T) {
+	js := testenv.NATS(t)
+	config := jetstream.StreamConfig{Name: streamName, Subjects: []string{subjectAll}, MaxMsgs: 7, Storage: jetstream.FileStorage}
+	if _, err := js.CreateStream(t.Context(), config); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureStream(t.Context(), js); err != nil {
+		t.Fatal(err)
+	}
+	s, err := js.Stream(t.Context(), streamName)
+	if err != nil || s.CachedInfo().Config.MaxMsgs != 7 {
+		t.Fatalf("保存先の設定が変わりました: %v", err)
+	}
+}
+
+func TestEventsCannotBeErased(t *testing.T) {
+	_, js := setup(t)
+	s, err := js.Stream(t.Context(), streamName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Purge(t.Context()) == nil {
+		t.Fatal("保存したイベントを消せます")
+	}
+}
+
 func start(t *testing.T, runs ...func(context.Context) error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())

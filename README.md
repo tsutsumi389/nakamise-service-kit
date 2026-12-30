@@ -27,6 +27,8 @@ nakamise の全サービスが使う Go の共通部品です。業務ルール�
 
 `shop_id` を受け取るAPIは、データに触る前に必ず `authn.RequireShop(ctx, shopID)` を呼びます。
 IDだけで取得したデータも、返す前に、そのデータの店舗で確かめます。
+運営の中でも担当の人だけが見るデータ（お金、個人情報）では、`authn.RequireShopOrStaff(ctx, shopID, "accountant", "admin")` のように役割で絞ります。
+`RequireShop` は、他のサービスを通しません。
 
 他のサービスだけが使うAPIは、`authn.RequireService(ctx, "order")` のように、使ってよいサービスの名前で絞ります。お金や在庫を動かすAPIと、個人情報を返すAPIでは必ず使います。
 

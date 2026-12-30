@@ -12,7 +12,7 @@ require (
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.56.0
 	github.com/pressly/goose/v3 v3.30.2
-	github.com/tsutsumi389/nakamise-contracts v0.0.0-20261230060817-dde078231f92
+	github.com/tsutsumi389/nakamise-contracts v0.0.0-20261230071419-075d6bb83d47
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0

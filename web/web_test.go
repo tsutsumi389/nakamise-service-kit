@@ -26,10 +26,11 @@ import (
 // fakeIdentity は、秘密の値とログインの続きを確かめる identity の代わり。
 type fakeIdentity struct {
 	identityv1connect.UnimplementedLoginServiceHandler
-	issued    atomic.Int32
-	loggedOut atomic.Bool
-	denied    atomic.Bool
-	oneFactor atomic.Bool // 最初のログインでは、二段階認証が済んでいないことにする
+	issued     atomic.Int32
+	everywhere atomic.Bool
+	loggedOut  atomic.Bool
+	denied     atomic.Bool
+	oneFactor  atomic.Bool // 最初のログインでは、二段階認証が済んでいないことにする
 }
 
 func (f *fakeIdentity) StartLogin(_ context.Context, r *connect.Request[identityv1.StartLoginRequest]) (*connect.Response[identityv1.StartLoginResponse], error) {
@@ -69,8 +70,12 @@ func (f *fakeIdentity) IssueToken(_ context.Context, r *connect.Request[identity
 	}), nil
 }
 
-func (f *fakeIdentity) Logout(context.Context, *connect.Request[identityv1.LogoutRequest]) (*connect.Response[identityv1.LogoutResponse], error) {
+func (f *fakeIdentity) Logout(_ context.Context, r *connect.Request[identityv1.LogoutRequest]) (*connect.Response[identityv1.LogoutResponse], error) {
+	if f.loggedOut.Load() && r.Msg.GetEverywhere() {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("切れています"))
+	}
 	f.loggedOut.Store(true)
+	f.everywhere.Store(r.Msg.GetEverywhere())
 	return connect.NewResponse(&identityv1.LogoutResponse{LogoutUrl: "https://login.test/end"}), nil
 }
 
@@ -191,6 +196,24 @@ func TestLoginThenCallAPI(t *testing.T) {
 	}
 	if res, _ := e.do("GET", "/me", ""); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("ログアウト後に %d", res.StatusCode)
+	}
+}
+
+func TestLogoutEverywhere(t *testing.T) {
+	e := start(t)
+	e.login("/")
+	if res, body := e.do("POST", "/logout?everywhere=1", ""); res.StatusCode != http.StatusOK || !strings.Contains(body, "https://login.test/end") || !e.identity.everywhere.Load() {
+		t.Fatalf("got %d %s", res.StatusCode, body)
+	}
+}
+
+// 先にログインが切れていたら、ほかの端末は終わらせていないので、済んだことにしない。
+func TestLogoutEverywhereAfterExpiry(t *testing.T) {
+	e := start(t)
+	e.login("/")
+	e.identity.loggedOut.Store(true)
+	if res, _ := e.do("POST", "/logout?everywhere=1", ""); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("got %d", res.StatusCode)
 	}
 }
 

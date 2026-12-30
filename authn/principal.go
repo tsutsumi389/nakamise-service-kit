@@ -59,8 +59,9 @@ func forbidden() error {
 
 // RequireShop は、呼び出し元が shopID の店舗のデータを扱えるかを確かめる。
 //
-// 出店者は所属する店舗だけを扱える。運営スタッフと他のサービスは全店舗を扱える。
-// 運営スタッフの操作を役割で絞るときは RequireRole を併用する。
+// 出店者は所属する店舗だけを、運営スタッフは全店舗を扱える。
+// 運営スタッフの操作を役割で絞るときは RequireShopOrStaff を使う。
+// 他のサービスは扱えない。使わせるAPIでは、先に RequireService で名前を挙げて絞る。
 func RequireShop(ctx context.Context, shopID string) error {
 	p, ok := FromContext(ctx)
 	if !ok {
@@ -70,7 +71,7 @@ func RequireShop(ctx context.Context, shopID string) error {
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("shop_id は必須です"))
 	}
 	switch p.Kind {
-	case KindStaff, KindService:
+	case KindStaff:
 		return nil
 	case KindSeller:
 		if slices.Contains(p.ShopIDs, shopID) {
@@ -121,6 +122,18 @@ func RequireSeller(ctx context.Context, shopID string) error {
 		return err
 	}
 	return RequireShop(ctx, shopID)
+}
+
+// RequireShopOrStaff は、呼び出し元が shopID の店舗に所属する出店者か、roles のどれかを持つ運営スタッフであるかを確かめる。
+// お金や個人情報のように、運営の中でも担当の人だけが見るデータに使う。
+func RequireShopOrStaff(ctx context.Context, shopID string, roles ...string) error {
+	if err := RequireShop(ctx, shopID); err != nil {
+		return err
+	}
+	if p, _ := FromContext(ctx); p.Kind == KindStaff {
+		return RequireRole(ctx, roles...)
+	}
+	return nil
 }
 
 // RequireService は、呼び出し元が names のどれかのサービスであるかを確かめる。

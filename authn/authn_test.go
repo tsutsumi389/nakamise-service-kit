@@ -31,7 +31,7 @@ func TestRequireShop(t *testing.T) {
 		{"店舗IDなし", seller, "", connect.CodeInvalidArgument},
 		{"会員", &authn.Principal{Kind: authn.KindMember, ShopIDs: []string{"shop-a"}}, "shop-a", connect.CodePermissionDenied},
 		{"運営スタッフ", &authn.Principal{Kind: authn.KindStaff}, "shop-c", 0},
-		{"他のサービス", &authn.Principal{Kind: authn.KindService}, "shop-c", 0},
+		{"他のサービス", &authn.Principal{Kind: authn.KindService}, "shop-c", connect.CodePermissionDenied},
 		{"未ログイン", nil, "shop-a", connect.CodeUnauthenticated},
 	}
 	for _, c := range cases {
@@ -45,6 +45,25 @@ func TestRequireShop(t *testing.T) {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}
 		})
+	}
+}
+
+func TestRequireShopOrStaff(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		p    authn.Principal
+		ok   bool
+	}{
+		{"自分の店舗", authn.Principal{Kind: authn.KindSeller, ShopIDs: []string{"shop-a"}}, true},
+		{"他の店舗", authn.Principal{Kind: authn.KindSeller, ShopIDs: []string{"shop-b"}}, false},
+		{"担当の運営", authn.Principal{Kind: authn.KindStaff, Roles: []string{"accountant"}}, true},
+		{"担当でない運営", authn.Principal{Kind: authn.KindStaff, Roles: []string{"support"}}, false},
+		{"役割を名乗る出店者", authn.Principal{Kind: authn.KindSeller, Roles: []string{"accountant"}}, false},
+		{"他のサービス", authn.Principal{Kind: authn.KindService, Roles: []string{"accountant"}}, false},
+	} {
+		if err := authn.RequireShopOrStaff(authn.WithPrincipal(t.Context(), c.p), "shop-a", "accountant", "admin"); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
+		}
 	}
 }
 
