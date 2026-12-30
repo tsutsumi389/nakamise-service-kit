@@ -159,3 +159,19 @@ func TestRequireKindAndStaffRole(t *testing.T) {
 		}
 	}
 }
+
+func TestRequireService(t *testing.T) {
+	for _, c := range []struct {
+		p    authn.Principal
+		want connect.Code
+	}{
+		{authn.Principal{Kind: authn.KindService, Subject: "order"}, 0},
+		{authn.Principal{Kind: authn.KindService, Subject: "search"}, connect.CodePermissionDenied},
+		{authn.Principal{Kind: authn.KindMember, Subject: "order"}, connect.CodePermissionDenied},
+	} {
+		err := authn.RequireService(authn.WithPrincipal(t.Context(), c.p), "order", "accounting")
+		if c.want == 0 && err != nil || c.want != 0 && connect.CodeOf(err) != c.want {
+			t.Errorf("%+v: got %v", c.p, err)
+		}
+	}
+}
